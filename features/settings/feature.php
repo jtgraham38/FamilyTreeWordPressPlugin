@@ -1,116 +1,160 @@
 <?php
 
-//exit if accessed directly
+// Exit if accessed directly.
 if (!defined('ABSPATH')) {
     exit;
 }
 
-require_once plugin_dir_path(__FILE__) . '../../vendor/autoload.php';
-
 use jtgraham38\jgwordpresskit\PluginFeature;
-use Meilisearch\Exceptions\CommunicationException;
-use Meilisearch\Exceptions\ApiException;
 
-class ScrySearch_IndexesFeature extends PluginFeature {
-    
+/**
+ * Global plugin settings for Graham Family Trees.
+ */
+class FamilyTree_SettingsFeature extends PluginFeature {
+
+    /**
+     * Register filters for this feature.
+     */
     public function add_filters() {
+        // No filters yet.
     }
-    
+
+    /**
+     * Register admin menu and Settings API hooks.
+     */
     public function add_actions() {
-        // Register settings
+        add_action('admin_menu', array($this, 'register_menu'));
         add_action('admin_init', array($this, 'register_settings'));
-
-       
     }
-    //register settings (select which post types to index)
+
+    /**
+     * Add a top-level Family Tree settings page.
+     */
+    public function register_menu() {
+        add_menu_page(
+            __('Family Tree', 'graham-family-tree'),
+            __('Family Tree', 'graham-family-tree'),
+            'manage_options',
+            $this->prefixed('settings'),
+            array($this, 'render_settings_page'),
+            'dashicons-groups',
+            58
+        );
+    }
+
+    /**
+     * Register Settings API sections and fields.
+     */
     public function register_settings() {
-        // // Only allow administrators to access these settings
-        // if (!current_user_can('manage_options')) {
-        //     //log a debug message with the logging feature
-        //     $this->get_feature('scry_ms_logs')->log('debug', __('User does not have manage_options permission. Exiting register_settings.', "scry-search"));
-        //     return;
-        // }
+        $page = $this->prefixed('settings');
+        $group = $this->prefixed('settings_group');
+        $section = $this->prefixed('general_section');
 
+        // General settings section.
+        add_settings_section(
+            $section,
+            __('General', 'graham-family-tree'),
+            function () {
+                echo '<p>' . esc_html__('Configure defaults for family tree profiles.', 'graham-family-tree') . '</p>';
+            },
+            $page
+        );
 
-        // //register the indexes settings section
-        // add_settings_section(
-        //     $this->prefixed('indexes_settings_section'),
-        //     'Indexes',
-        //     function() {
-        //         echo '<p>Configure the indexes for Scry Search for Meilisearch.</p>';
-        //     },
-        //     $this->prefixed('indexes_settings_group')
-        // );
+        // Default visibility for new profiles.
+        add_settings_field(
+            $this->prefixed('default_visibility'),
+            __('Default profile visibility', 'graham-family-tree'),
+            function () {
+                require $this->get_base_dir() . 'features/settings/elements/settings/default_visibility_input.php';
+            },
+            $page,
+            $section
+        );
 
-        // //add the settings fields
-        // add_settings_field(
-        //     $this->prefixed('post_types'),
-        //     'Post Types to Index',
-        //     function() {
-        //         require_once plugin_dir_path(__FILE__) . 'elements/settings/post_types_input.php';
-        //     },
-        //     $this->prefixed('indexes_settings_group'),
-        //     $this->prefixed('indexes_settings_section')
-        // );
+        // Who may edit relationship links on their own profile.
+        add_settings_field(
+            $this->prefixed('allow_self_edit_relationships'),
+            __('Allow users to edit their own relationships', 'graham-family-tree'),
+            function () {
+                require $this->get_base_dir() . 'features/settings/elements/settings/allow_self_edit_relationships_input.php';
+            },
+            $page,
+            $section
+        );
 
-        // add_settings_field(
-        //     $this->prefixed('index_affix'),
-        //     'Index Affix',
-        //     function() {
-        //         require_once plugin_dir_path(__FILE__) . 'elements/settings/index_affix_input.php';
-        //     },
-        //     $this->prefixed('indexes_settings_group'),
-        //     $this->prefixed('indexes_settings_section')
-        // );
+        register_setting(
+            $group,
+            $this->prefixed('default_visibility'),
+            array(
+                'type' => 'string',
+                'description' => 'Default visibility for new family tree profiles.',
+                'sanitize_callback' => array($this, 'sanitize_visibility'),
+                'default' => 'members',
+                'show_in_rest' => false,
+            )
+        );
 
-        // // Register settings
-        // register_setting(
-        //     $this->prefixed('indexes_settings_group'),
-        //     $this->prefixed('post_types'),
-        //     array(
-        //         'type' => 'array',
-        //         'description' => 'Post types to index for Scry Search for Meilisearch.',
-        //         'sanitize_callback' => function($input) {
-        //             //ensure input is an array
-        //             if (!is_array($input)) {
-        //                 return array();
-        //             }
+        register_setting(
+            $group,
+            $this->prefixed('allow_self_edit_relationships'),
+            array(
+                'type' => 'boolean',
+                'description' => 'Whether non-admin users may edit parent/spouse/child links on their own profile.',
+                'sanitize_callback' => function ($input) {
+                    return !empty($input) ? 1 : 0;
+                },
+                'default' => 1,
+                'show_in_rest' => false,
+            )
+        );
+    }
 
-        //             //get all post types registered in wordpress
-        //             $post_types = get_post_types(array(), 'names');
+    /**
+     * Sanitize a visibility option value.
+     *
+     * @param mixed $input Raw input.
+     * @return string
+     */
+    public function sanitize_visibility($input) {
+        $allowed = array('public', 'members', 'private');
+        $value = sanitize_text_field((string) $input);
+        return in_array($value, $allowed, true) ? $value : 'members';
+    }
 
-        //             //remove any post types that are not registered in wordpress
-        //             $input = array_intersect($input, $post_types);
+    /**
+     * Render the settings page markup.
+     */
+    public function render_settings_page() {
+        if (!current_user_can('manage_options')) {
+            return;
+        }
+        require $this->get_base_dir() . 'features/settings/elements/_inputs.php';
+    }
 
-        //             //sanitize the input
-        //             $input = array_map('sanitize_text_field', $input);
+    /**
+     * Default visibility for new profiles.
+     *
+     * @return string
+     */
+    public function get_default_visibility() {
+        $value = get_option($this->prefixed('default_visibility'), 'members');
+        return $this->sanitize_visibility($value);
+    }
 
-        //             //return the input
-        //             return $input;
-        //         },
-        //         'default' => array(),
-        //         'show_in_rest' => false,
-        //     )
-        // );
+    /**
+     * Whether non-admins may edit their own relationship fields.
+     *
+     * @return bool
+     */
+    public function allow_self_edit_relationships() {
+        return (bool) get_option($this->prefixed('allow_self_edit_relationships'), 1);
+    }
 
-        // register_setting(
-        //     $this->prefixed('indexes_settings_group'),
-        //     $this->prefixed('index_affix'),
-        //     array(
-        //         'type' => 'string',
-        //         'description' => 'Index affix for the indexes.',
-        //         'sanitize_callback' => function($input) {
-        //             //ensure input ends in an underscore, if it is not 0 length
-        //             if (!empty($input) && substr($input, -1) !== '_') {
-        //                 $input .= '_';
-        //             }
-        //             return sanitize_text_field($input);
-        //         },
-        //         'default' => '',
-        //         'show_in_rest' => false,
-        //     )
-        // );
-
-
+    /**
+     * Remove settings options on uninstall.
+     */
+    public function uninstall() {
+        delete_option($this->prefixed('default_visibility'));
+        delete_option($this->prefixed('allow_self_edit_relationships'));
     }
 }

@@ -1,0 +1,42 @@
+/* Family tree shortcode layout */
+.gra-tree-tree {
+    margin: 1.5rem 0;
+}
+
+.gra-tree-tree__heading {
+    margin-bottom: 1rem;
+}
+
+.gra-tree-tree__list {
+    list-style: none;
+    margin: 0.5rem 0 0.5rem 1.25rem;
+    padding: 0;
+    border-left: 1px solid #ccc;
+}
+
+.gra-tree-tree__list > .gra-tree-tree__list {
+    margin-left: 1rem;
+}
+
+.gra-tree-tree__person {
+    padding: 0.35rem 0 0.35rem 0.85rem;
+    position: relative;
+}
+
+.gra-tree-tree__person::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0.9em;
+    width: 0.65rem;
+    border-top: 1px solid #ccc;
+}
+
+.gra-tree-tree__name {
+    font-weight: 600;
+}
+
+.gra-tree-tree__spouses {
+    color: #555;
+    font-weight: 400;
+}

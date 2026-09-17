@@ -13,24 +13,42 @@
  * Text Domain:	graham-family-tree
  */
 
-//exit if accessed directly
+// Exit if accessed directly.
 if (!defined('ABSPATH')) {
     exit;
 }
 
-// Require Composer's autoload file
+// Composer autoload (kit and dependencies).
 require_once plugin_dir_path(__FILE__) . '/vendor/autoload.php';
 
-// Use statements for namespaced classes
 use jtgraham38\jgwordpresskit\Plugin;
-use jtgraham38\jgwordpresskit\PluginFeature;
 
-//create a new plugin manager
-$plugin = new Plugin("gra_tree_", plugin_dir_path( __FILE__ ), plugin_dir_url( __FILE__ ));
+// Load feature classes.
+require_once plugin_dir_path(__FILE__) . 'features/settings/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/user/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/timeline/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/tree/feature.php';
 
-//register features with the plugin manager here...
-//TODO: $feature = ... (import and instantiate a PluginFeature() subclass);
-//TODO: $plugin->register_feature("feature_key", $feature);
+// Shared plugin config (read via $this->config() in features).
+$gra_tree_config = array(
+    'version'                 => '1.0.0',
+    'timeline_posts_per_page' => 50,
+    'max_parents'             => 2,
+);
 
-//init the plugin
+// Plugin manager with prefix gra_tree_.
+$plugin = new Plugin(
+    'gra_tree_',
+    plugin_dir_path(__FILE__),
+    plugin_dir_url(__FILE__),
+    $gra_tree_config
+);
+
+// Register features.
+$plugin->register_feature('settings', new FamilyTree_SettingsFeature());
+$plugin->register_feature('user', new FamilyTree_UserFeature());
+$plugin->register_feature('timeline', new FamilyTree_TimelineFeature());
+$plugin->register_feature('tree', new FamilyTree_TreeFeature());
+
+// Wire hooks for all features.
 $plugin->init();

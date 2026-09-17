@@ -1,22 +1,17 @@
 <?php
 
-//exit if accessed directly
+// Exit if accessed directly.
 if (!defined('ABSPATH')) {
     exit;
 }
 ?>
-
-<div class="wrap p-1">
-    <h1>Indexes</h1>
-
-    <?php require_once plugin_dir_path(__FILE__) . 'show_indexes.php'; ?>
-
+<div class="wrap">
+    <h1><?php echo esc_html__('Family Tree Settings', 'graham-family-tree'); ?></h1>
     <form method="post" action="options.php">
         <?php
-            settings_fields($this->prefixed('indexes_settings_group'));
-            do_settings_sections($this->prefixed('indexes_settings_group'));
+        settings_fields($this->prefixed('settings_group'));
+        do_settings_sections($this->prefixed('settings'));
+        submit_button();
         ?>
-        <br>
-        <?php submit_button(); ?>
     </form>
 </div>

@@ -1,0 +1,345 @@
+<?php
+
+// Exit if accessed directly.
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+/**
+ * Domain wrapper around a WordPress user for family-tree data.
+ */
+class Graham_FamilyTreeUser {
+
+    /** Prefixed user-meta key, set by the user feature via configure(). */
+    private static $meta_key = '';
+
+    /** @var WP_User Underlying WordPress user. */
+    private $user;
+
+    /** @var array Merged family-tree profile data. */
+    private $profile;
+
+    /**
+     * Configure the user-meta key (must be the kit-prefixed profile key).
+     *
+     * @param string $meta_key Prefixed meta key from the user feature.
+     */
+    public static function configure($meta_key) {
+        self::$meta_key = (string) $meta_key;
+    }
+
+    /**
+     * Prefixed meta key for the profile array.
+     *
+     * @return string
+     */
+    public static function get_meta_key() {
+        return self::$meta_key;
+    }
+
+    /**
+     * Build from an existing WP_User and optional profile override.
+     *
+     * @param WP_User    $user    WordPress user.
+     * @param array|null $profile Profile array or null to load from meta.
+     */
+    public function __construct(WP_User $user, $profile = null) {
+        $this->user = $user;
+        $this->profile = is_array($profile)
+            ? self::merge_defaults($profile)
+            : self::load_profile_for_user((int) $user->ID);
+    }
+
+    /**
+     * Default empty profile shape.
+     *
+     * @return array
+     */
+    public static function defaults() {
+        return array(
+            'personal' => array(
+                'birth_date'  => '',
+                'death_date'  => '',
+                'birth_place' => '',
+            ),
+            'relationships' => array(
+                'parent_ids' => array(),
+                'spouse_ids' => array(),
+                'child_ids'  => array(),
+            ),
+            'permissions' => array(
+                'visibility'       => 'members',
+                'show_on_tree'     => true,
+                'show_on_timeline' => true,
+            ),
+        );
+    }
+
+    /**
+     * Merge stored data onto defaults.
+     *
+     * @param array $stored Raw stored profile.
+     * @return array
+     */
+    public static function merge_defaults(array $stored) {
+        $defaults = self::defaults();
+
+        return array(
+            'personal' => array_merge(
+                $defaults['personal'],
+                isset($stored['personal']) && is_array($stored['personal']) ? $stored['personal'] : array()
+            ),
+            'relationships' => array(
+                'parent_ids' => self::normalize_id_list(
+                    isset($stored['relationships']['parent_ids']) ? $stored['relationships']['parent_ids'] : array()
+                ),
+                'spouse_ids' => self::normalize_id_list(
+                    isset($stored['relationships']['spouse_ids']) ? $stored['relationships']['spouse_ids'] : array()
+                ),
+                'child_ids' => self::normalize_id_list(
+                    isset($stored['relationships']['child_ids']) ? $stored['relationships']['child_ids'] : array()
+                ),
+            ),
+            'permissions' => array_merge(
+                $defaults['permissions'],
+                isset($stored['permissions']) && is_array($stored['permissions']) ? $stored['permissions'] : array()
+            ),
+        );
+    }
+
+    /**
+     * Load and merge profile meta for a user ID.
+     *
+     * @param int $user_id User ID.
+     * @return array
+     */
+    public static function load_profile_for_user($user_id) {
+        $meta_key = self::get_meta_key();
+        $stored = $meta_key !== ''
+            ? get_user_meta((int) $user_id, $meta_key, true)
+            : array();
+        if (!is_array($stored)) {
+            $stored = array();
+        }
+        return self::merge_defaults($stored);
+    }
+
+    /**
+     * Factory from a user ID.
+     *
+     * @param int $user_id User ID.
+     * @return self|null
+     */
+    public static function from_user_id($user_id) {
+        $user = get_userdata((int) $user_id);
+        if (!$user instanceof WP_User) {
+            return null;
+        }
+        return new self($user);
+    }
+
+    /**
+     * Normalize a list of user IDs to unique positive integers.
+     *
+     * @param mixed $ids Raw ID list.
+     * @return int[]
+     */
+    public static function normalize_id_list($ids) {
+        if (!is_array($ids)) {
+            return array();
+        }
+        $clean = array();
+        foreach ($ids as $id) {
+            $id = absint($id);
+            if ($id > 0) {
+                $clean[] = $id;
+            }
+        }
+        return array_values(array_unique($clean));
+    }
+
+    /**
+     * Underlying WordPress user.
+     *
+     * @return WP_User
+     */
+    public function get_wp_user() {
+        return $this->user;
+    }
+
+    /**
+     * WordPress user ID.
+     *
+     * @return int
+     */
+    public function get_id() {
+        return (int) $this->user->ID;
+    }
+
+    /**
+     * Display name from WordPress.
+     *
+     * @return string
+     */
+    public function get_display_name() {
+        return $this->user->display_name;
+    }
+
+    /**
+     * Full merged profile array.
+     *
+     * @return array
+     */
+    public function get_profile() {
+        return $this->profile;
+    }
+
+    /**
+     * Birth date string (Y-m-d or empty).
+     *
+     * @return string
+     */
+    public function get_birth_date() {
+        return (string) $this->profile['personal']['birth_date'];
+    }
+
+    /**
+     * Death date string (Y-m-d or empty).
+     *
+     * @return string
+     */
+    public function get_death_date() {
+        return (string) $this->profile['personal']['death_date'];
+    }
+
+    /**
+     * Birth place string.
+     *
+     * @return string
+     */
+    public function get_birth_place() {
+        return (string) $this->profile['personal']['birth_place'];
+    }
+
+    /**
+     * Visibility setting.
+     *
+     * @return string
+     */
+    public function get_visibility() {
+        return (string) $this->profile['permissions']['visibility'];
+    }
+
+    /**
+     * Whether this person should appear on the family tree.
+     *
+     * @return bool
+     */
+    public function show_on_tree() {
+        return !empty($this->profile['permissions']['show_on_tree']);
+    }
+
+    /**
+     * Whether this person should appear on timelines.
+     *
+     * @return bool
+     */
+    public function show_on_timeline() {
+        return !empty($this->profile['permissions']['show_on_timeline']);
+    }
+
+    /**
+     * Whether the current viewer may see this profile.
+     *
+     * @return bool
+     */
+    public function can_current_user_view() {
+        $visibility = $this->get_visibility();
+
+        if ($visibility === 'public') {
+            return true;
+        }
+
+        if (!is_user_logged_in()) {
+            return false;
+        }
+
+        $current_id = get_current_user_id();
+        if ($current_id === $this->get_id() || current_user_can('edit_users')) {
+            return true;
+        }
+
+        return $visibility === 'members';
+    }
+
+    /**
+     * Stored parent user IDs.
+     *
+     * @return int[]
+     */
+    public function get_parent_ids() {
+        return $this->profile['relationships']['parent_ids'];
+    }
+
+    /**
+     * Stored child user IDs.
+     *
+     * @return int[]
+     */
+    public function get_child_ids() {
+        return $this->profile['relationships']['child_ids'];
+    }
+
+    /**
+     * Stored spouse user IDs.
+     *
+     * @return int[]
+     */
+    public function get_spouse_ids() {
+        return $this->profile['relationships']['spouse_ids'];
+    }
+
+    /**
+     * Parent family-tree users.
+     *
+     * @return Graham_FamilyTreeUser[]
+     */
+    public function get_parents() {
+        return $this->users_from_ids($this->get_parent_ids());
+    }
+
+    /**
+     * Child family-tree users.
+     *
+     * @return Graham_FamilyTreeUser[]
+     */
+    public function get_children() {
+        return $this->users_from_ids($this->get_child_ids());
+    }
+
+    /**
+     * Spouse family-tree users.
+     *
+     * @return Graham_FamilyTreeUser[]
+     */
+    public function get_spouses() {
+        return $this->users_from_ids($this->get_spouse_ids());
+    }
+
+    /**
+     * Resolve ID lists into wrapper instances, skipping missing users.
+     *
+     * @param int[] $ids User IDs.
+     * @return Graham_FamilyTreeUser[]
+     */
+    private function users_from_ids(array $ids) {
+        $users = array();
+        foreach ($ids as $id) {
+            $person = self::from_user_id($id);
+            if ($person instanceof self) {
+                $users[] = $person;
+            }
+        }
+        return $users;
+    }
+}
