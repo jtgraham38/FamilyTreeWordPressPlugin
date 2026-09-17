@@ -32,6 +32,33 @@ class FamilyTree_UserFeature extends PluginFeature {
         add_action('edit_user_profile', array($this, 'render_profile_section'));
         add_action('personal_options_update', array($this, 'save_profile_section'));
         add_action('edit_user_profile_update', array($this, 'save_profile_section'));
+        add_action('admin_enqueue_scripts', array($this, 'enqueue_profile_assets'));
+    }
+
+    /**
+     * Load media modal scripts on user profile screens.
+     *
+     * @param string $hook Current admin page hook.
+     */
+    public function enqueue_profile_assets($hook) {
+        if ($hook !== 'profile.php' && $hook !== 'user-edit.php') {
+            return;
+        }
+
+        wp_enqueue_media();
+
+        $version = $this->config('version');
+        if (!$version) {
+            $version = '1.0.0';
+        }
+
+        wp_enqueue_script(
+            $this->prefixed('profile-photo'),
+            $this->get_base_url() . 'features/user/assets/js/profile-photo.js',
+            array('jquery'),
+            $version,
+            true
+        );
     }
 
     /**
@@ -180,6 +207,16 @@ class FamilyTree_UserFeature extends PluginFeature {
             'birth_place' => sanitize_text_field(
                 isset($personal_in['birth_place']) ? $personal_in['birth_place'] : $old['personal']['birth_place']
             ),
+            'sex' => $this->sanitize_sex_field(
+                isset($personal_in['sex'])
+                    ? $personal_in['sex']
+                    : (isset($old['personal']['sex']) ? $old['personal']['sex'] : (isset($old['personal']['gender']) ? $old['personal']['gender'] : ''))
+            ),
+            'photo_id' => $this->sanitize_photo_id_field(
+                isset($personal_in['photo_id'])
+                    ? $personal_in['photo_id']
+                    : (isset($old['personal']['photo_id']) ? $old['personal']['photo_id'] : 0)
+            ),
         );
 
         $parent_ids = isset($rels_in['parent_ids'])
@@ -191,6 +228,31 @@ class FamilyTree_UserFeature extends PluginFeature {
         $child_ids = isset($rels_in['child_ids'])
             ? $this->sanitize_related_ids($rels_in['child_ids'], $user_id)
             : $old['relationships']['child_ids'];
+
+        // Partnership start dates for selected spouses only (Y-m-d).
+        $spouse_dates_in = isset($rels_in['spouse_dates']) && is_array($rels_in['spouse_dates'])
+            ? $rels_in['spouse_dates']
+            : array();
+        $old_spouse_dates = isset($old['relationships']['spouse_dates']) && is_array($old['relationships']['spouse_dates'])
+            ? $old['relationships']['spouse_dates']
+            : array();
+        $spouse_dates = array();
+        foreach ($spouse_ids as $spouse_id) {
+            $spouse_id = (int) $spouse_id;
+            if (array_key_exists($spouse_id, $spouse_dates_in) || array_key_exists((string) $spouse_id, $spouse_dates_in)) {
+                $raw_date = array_key_exists($spouse_id, $spouse_dates_in)
+                    ? $spouse_dates_in[$spouse_id]
+                    : $spouse_dates_in[(string) $spouse_id];
+                $date = $this->sanitize_date_field($raw_date);
+            } elseif (isset($old_spouse_dates[$spouse_id])) {
+                $date = $this->sanitize_date_field($old_spouse_dates[$spouse_id]);
+            } else {
+                $date = '';
+            }
+            if ($date !== '') {
+                $spouse_dates[$spouse_id] = $date;
+            }
+        }
 
         $visibility = isset($perms_in['visibility'])
             ? sanitize_text_field($perms_in['visibility'])
@@ -209,9 +271,10 @@ class FamilyTree_UserFeature extends PluginFeature {
         return array(
             'personal' => $personal,
             'relationships' => array(
-                'parent_ids' => $parent_ids,
-                'spouse_ids' => $spouse_ids,
-                'child_ids'  => $child_ids,
+                'parent_ids'   => $parent_ids,
+                'spouse_ids'   => $spouse_ids,
+                'spouse_dates' => $spouse_dates,
+                'child_ids'    => $child_ids,
             ),
             'permissions' => array(
                 'visibility'       => $visibility,
@@ -237,6 +300,37 @@ class FamilyTree_UserFeature extends PluginFeature {
             return '';
         }
         return $value;
+    }
+
+    /**
+     * Sanitize sex to M, F, or empty.
+     *
+     * @param mixed $value Raw sex value.
+     * @return string
+     */
+    private function sanitize_sex_field($value) {
+        $value = strtoupper(sanitize_text_field((string) $value));
+        if ($value === 'M' || $value === 'F') {
+            return $value;
+        }
+        return '';
+    }
+
+    /**
+     * Sanitize photo to a valid image attachment ID, or 0.
+     *
+     * @param mixed $value Raw attachment ID.
+     * @return int
+     */
+    private function sanitize_photo_id_field($value) {
+        $id = absint($value);
+        if ($id < 1) {
+            return 0;
+        }
+        if (wp_attachment_is_image($id)) {
+            return $id;
+        }
+        return 0;
     }
 
     /**
@@ -314,7 +408,51 @@ class FamilyTree_UserFeature extends PluginFeature {
         }
         foreach (array_diff($old_spouses, $new_spouses) as $spouse_id) {
             $this->remove_id_from_relationship_list($spouse_id, 'spouse_ids', $user_id);
+            $this->set_mirrored_spouse_date((int) $spouse_id, $user_id, '');
         }
+
+        // Keep marriage / partnership dates mirrored on both profiles.
+        $new_dates = isset($new_rel['spouse_dates']) && is_array($new_rel['spouse_dates'])
+            ? $new_rel['spouse_dates']
+            : array();
+        foreach ($new_spouses as $spouse_id) {
+            $spouse_id = (int) $spouse_id;
+            $date = isset($new_dates[$spouse_id]) ? (string) $new_dates[$spouse_id] : '';
+            $this->set_mirrored_spouse_date($spouse_id, $user_id, $date);
+        }
+    }
+
+    /**
+     * Write or clear this user's ID under another user's spouse_dates map.
+     *
+     * @param int    $user_id   Profile to patch.
+     * @param int    $related   Spouse ID key to set/clear.
+     * @param string $date      Y-m-d or empty to clear.
+     */
+    private function set_mirrored_spouse_date($user_id, $related, $date) {
+        if (!get_userdata((int) $user_id)) {
+            return;
+        }
+
+        $profile = Graham_FamilyTreeUser::load_profile_for_user((int) $user_id);
+        $dates = isset($profile['relationships']['spouse_dates']) && is_array($profile['relationships']['spouse_dates'])
+            ? $profile['relationships']['spouse_dates']
+            : array();
+        $related = (int) $related;
+        $date = (string) $date;
+
+        if ($date === '') {
+            unset($dates[$related]);
+        } else {
+            $dates[$related] = $date;
+        }
+
+        // Only keep dates for spouses that are still linked.
+        $profile['relationships']['spouse_dates'] = Graham_FamilyTreeUser::normalize_spouse_dates(
+            $dates,
+            $profile['relationships']['spouse_ids']
+        );
+        $this->write_profile_raw($user_id, $profile);
     }
 
     /**

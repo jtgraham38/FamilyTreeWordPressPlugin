@@ -28,7 +28,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
     }
 
     /**
-     * Register frontend styles for the timeline.
+     * Register frontend styles and scripts for the interactive timeline.
      */
     public function register_assets() {
         $version = $this->config('version');
@@ -36,11 +36,36 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             $version = '1.0.0';
         }
 
+        $base = $this->get_base_url() . 'features/timeline/assets/';
+
+        // Vendor: d3-milestones CSS/JS (https://github.com/walterra/d3-milestones).
         wp_register_style(
-            $this->prefixed('timeline'),
-            $this->get_base_url() . 'features/timeline/assets/css/timeline.css',
+            $this->prefixed('d3-milestones'),
+            $base . 'vendor/d3-milestones.css',
             array(),
             $version
+        );
+        wp_register_script(
+            $this->prefixed('d3-milestones'),
+            $base . 'vendor/d3-milestones.min.js',
+            array(),
+            $version,
+            true
+        );
+
+        // Plugin timeline chrome + initializer (depends on the vendor script).
+        wp_register_style(
+            $this->prefixed('timeline'),
+            $base . 'css/timeline.css',
+            array($this->prefixed('d3-milestones')),
+            $version
+        );
+        wp_register_script(
+            $this->prefixed('timeline'),
+            $base . 'js/timeline.js',
+            array($this->prefixed('d3-milestones')),
+            $version,
+            true
         );
     }
 
@@ -84,7 +109,11 @@ class FamilyTree_TimelineFeature extends PluginFeature {
         }
 
         $events = $this->build_events($person);
+        $chart_events = $this->events_for_chart($events);
+        $timeline_id = wp_unique_id('gra-tree-timeline-');
+
         wp_enqueue_style($this->prefixed('timeline'));
+        wp_enqueue_script($this->prefixed('timeline'));
 
         ob_start();
         require $this->get_base_dir() . 'features/timeline/elements/timeline.php';
@@ -100,6 +129,9 @@ class FamilyTree_TimelineFeature extends PluginFeature {
     private function build_events(Graham_FamilyTreeUser $person) {
         $events = array();
 
+        // Person's own birth/death → link to their author archive.
+        $person_url = get_author_posts_url($person->get_id());
+
         $birth = $person->get_birth_date();
         if ($birth !== '') {
             $events[] = array(
@@ -107,6 +139,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                 'title' => __('Born', 'graham-family-tree'),
                 'body'  => $person->get_birth_place(),
                 'type'  => 'birth',
+                'url'   => $person_url,
             );
         }
 
@@ -117,11 +150,13 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                 'title' => __('Died', 'graham-family-tree'),
                 'body'  => '',
                 'type'  => 'death',
+                'url'   => $person_url,
             );
         }
 
-        // Children's birth and death dates as life events.
+        // Children's birth and death dates as life events (link to that child).
         foreach ($person->get_children() as $child) {
+            $child_url = get_author_posts_url($child->get_id());
             $child_birth = $child->get_birth_date();
             $child_death = $child->get_death_date();
 
@@ -135,6 +170,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                     ),
                     'body'  => $child->get_birth_place(),
                     'type'  => 'birth',
+                    'url'   => $child_url,
                 );
             }
             if ($child_death !== '') {
@@ -147,8 +183,28 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                     ),
                     'body'  => '',
                     'type'  => 'death',
+                    'url'   => $child_url,
                 );
             }
+        }
+
+        // Marriage / partnership start dates → link to the spouse.
+        foreach ($person->get_spouses() as $spouse) {
+            $married_on = $person->get_spouse_date($spouse->get_id());
+            if ($married_on === '') {
+                continue;
+            }
+            $events[] = array(
+                'date'  => $married_on,
+                'title' => sprintf(
+                    /* translators: %s: spouse display name */
+                    __('Married %s', 'graham-family-tree'),
+                    $spouse->get_display_name()
+                ),
+                'body'  => '',
+                'type'  => 'marriage',
+                'url'   => get_author_posts_url($spouse->get_id()),
+            );
         }
 
         // Author posts as life events / milestones (count from config).
@@ -181,5 +237,82 @@ class FamilyTree_TimelineFeature extends PluginFeature {
         });
 
         return $events;
+    }
+
+    /**
+     * Map internal events to a compact d3-milestones payload.
+     *
+     * Titles only (no excerpts). Per calendar year: always keep birth/death/marriage,
+     * then fill remaining slots up to 5, then a "+ N more" overflow label.
+     *
+     * @param array[] $events Events from build_events().
+     * @return array[]
+     */
+    private function events_for_chart(array $events) {
+        $max_per_year = 5;
+
+        // Bucket events by calendar year for label capping.
+        $by_year = array();
+        foreach ($events as $event) {
+            $date = isset($event['date']) ? (string) $event['date'] : '';
+            if ($date === '' || strlen($date) < 4) {
+                continue;
+            }
+            $year = substr($date, 0, 4);
+            $by_year[$year][] = $event;
+        }
+
+        ksort($by_year);
+
+        $chart_events = array();
+        foreach ($by_year as $year => $year_events) {
+            $life = array();
+            $other = array();
+
+            // Births, deaths, and marriages always take priority over posts/stories.
+            foreach ($year_events as $event) {
+                $type = isset($event['type']) ? (string) $event['type'] : '';
+                if ($type === 'birth' || $type === 'death' || $type === 'marriage') {
+                    $life[] = $event;
+                } else {
+                    $other[] = $event;
+                }
+            }
+
+            // Keep every life event; fill leftover slots from other events.
+            $other_slots = max(0, $max_per_year - count($life));
+            $shown_other = array_slice($other, 0, $other_slots);
+            $hidden_count = count($other) - count($shown_other);
+
+            $selected = array_merge($life, $shown_other);
+            usort($selected, function ($a, $b) {
+                return strcmp($a['date'], $b['date']);
+            });
+
+            foreach ($selected as $event) {
+                $row = array(
+                    'timestamp' => (string) $event['date'],
+                    'text'      => isset($event['title']) ? (string) $event['title'] : '',
+                );
+                if (!empty($event['url'])) {
+                    $row['url'] = (string) $event['url'];
+                }
+                $chart_events[] = $row;
+            }
+
+            // Overflow marker for truncated non-life events in this year.
+            if ($hidden_count > 0) {
+                $chart_events[] = array(
+                    'timestamp' => $year . '-12-31',
+                    'text'      => sprintf(
+                        /* translators: %d: number of hidden events */
+                        __('+ %d more', 'graham-family-tree'),
+                        $hidden_count
+                    ),
+                );
+            }
+        }
+
+        return $chart_events;
     }
 }

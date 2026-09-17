@@ -31,9 +31,10 @@ require_once plugin_dir_path(__FILE__) . 'features/tree/feature.php';
 
 // Shared plugin config (read via $this->config() in features).
 $gra_tree_config = array(
-    'version'                 => '1.0.0',
+    'version'                 => '1.0.1',
     'timeline_posts_per_page' => 50,
     'max_parents'             => 2,
+    'family_chart_height'     => 700,
 );
 
 // Plugin manager with prefix gra_tree_.

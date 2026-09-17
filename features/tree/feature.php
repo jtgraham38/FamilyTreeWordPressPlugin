@@ -8,7 +8,9 @@ if (!defined('ABSPATH')) {
 use jtgraham38\jgwordpresskit\PluginFeature;
 
 /**
- * Shortcode that renders a family tree from stored relationships.
+ * Shortcode that renders an interactive family tree via family-chart.
+ *
+ * @see https://github.com/donatso/family-chart
  */
 class FamilyTree_TreeFeature extends PluginFeature {
 
@@ -28,7 +30,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
     }
 
     /**
-     * Register frontend styles for the tree.
+     * Register D3, family-chart, and shortcode assets.
      */
     public function register_assets() {
         $version = $this->config('version');
@@ -36,10 +38,45 @@ class FamilyTree_TreeFeature extends PluginFeature {
             $version = '1.0.0';
         }
 
+        $base = $this->get_base_url() . 'features/tree/assets/';
+
+        // D3 (peer dependency of family-chart).
+        wp_register_script(
+            $this->prefixed('d3'),
+            $base . 'vendor/d3/d3.min.js',
+            array(),
+            '7.9.0',
+            true
+        );
+
+        // family-chart UMD build (exposes global f3).
+        wp_register_script(
+            $this->prefixed('family-chart'),
+            $base . 'vendor/family-chart/family-chart.min.js',
+            array($this->prefixed('d3')),
+            '0.9.0',
+            true
+        );
+
+        wp_register_style(
+            $this->prefixed('family-chart'),
+            $base . 'vendor/family-chart/styles/family-chart.css',
+            array(),
+            '0.9.0'
+        );
+
+        wp_register_script(
+            $this->prefixed('tree'),
+            $base . 'js/tree.js',
+            array($this->prefixed('family-chart')),
+            $version,
+            true
+        );
+
         wp_register_style(
             $this->prefixed('tree'),
-            $this->get_base_url() . 'features/tree/assets/css/tree.css',
-            array(),
+            $base . 'css/tree.css',
+            array($this->prefixed('family-chart')),
             $version
         );
     }
@@ -82,69 +119,111 @@ class FamilyTree_TreeFeature extends PluginFeature {
                 . '</p>';
         }
 
+        $chart_data = $this->build_family_chart_data($root);
+        if (empty($chart_data)) {
+            return '<p class="gra-tree-tree-error">'
+                . esc_html__('No visible family members to display.', 'graham-family-tree')
+                . '</p>';
+        }
+
         wp_enqueue_style($this->prefixed('tree'));
+        wp_enqueue_script($this->prefixed('tree'));
+
+        $chart_id = $this->prefixed('chart_') . wp_unique_id();
+        $height = (int) $this->config('family_chart_height');
+        if ($height < 200) {
+            $height = 700;
+        }
 
         ob_start();
-        echo '<div class="gra-tree-tree">';
-        echo '<h3 class="gra-tree-tree__heading">' . esc_html__('Family Tree', 'graham-family-tree') . '</h3>';
-        $this->render_person_branch($root, array());
-        echo '</div>';
+        require $this->get_base_dir() . 'features/tree/elements/tree.php';
         return (string) ob_get_clean();
     }
 
     /**
-     * Recursively render a person and their spouses/children as nested lists.
+     * Walk relationships from the root into family-chart data format.
      *
-     * @param Graham_FamilyTreeUser $person   Current person.
-     * @param int[]                 $visited  IDs already rendered (cycle guard).
+     * @param Graham_FamilyTreeUser $root Focus person.
+     * @return array[]
      */
-    private function render_person_branch(Graham_FamilyTreeUser $person, array $visited) {
-        $id = $person->get_id();
-        if (in_array($id, $visited, true)) {
-            return;
-        }
-        $visited[] = $id;
+    private function build_family_chart_data(Graham_FamilyTreeUser $root) {
+        $people = array();
+        $queue = array($root);
 
-        if (!$person->can_current_user_view() || !$person->show_on_tree()) {
-            return;
-        }
+        while (!empty($queue)) {
+            /** @var Graham_FamilyTreeUser $person */
+            $person = array_shift($queue);
+            $id = $person->get_id();
 
-        echo '<ul class="gra-tree-tree__list">';
-        echo '<li class="gra-tree-tree__person">';
-        echo '<span class="gra-tree-tree__name">' . esc_html($person->get_display_name()) . '</span>';
+            if (isset($people[$id])) {
+                continue;
+            }
+            if (!$person->can_current_user_view() || !$person->show_on_tree()) {
+                continue;
+            }
 
-        // Spouses listed inline.
-        $spouses = $person->get_spouses();
-        $visible_spouses = array();
-        foreach ($spouses as $spouse) {
-            if ($spouse->can_current_user_view() && $spouse->show_on_tree()) {
-                $visible_spouses[] = $spouse;
+            $people[$id] = $person;
+
+            foreach (array_merge($person->get_parents(), $person->get_spouses(), $person->get_children()) as $related) {
+                if (!isset($people[$related->get_id()])) {
+                    $queue[] = $related;
+                }
             }
         }
-        if (!empty($visible_spouses)) {
-            $names = array();
-            foreach ($visible_spouses as $spouse) {
-                $names[] = $spouse->get_display_name();
-            }
-            echo ' <span class="gra-tree-tree__spouses">('
-                . esc_html__('with', 'graham-family-tree') . ' '
-                . esc_html(implode(', ', $names))
-                . ')</span>';
+
+        $visible_ids = array_map('strval', array_keys($people));
+        $data = array();
+
+        foreach ($people as $person) {
+            $data[] = $this->person_to_family_chart_datum($person, $visible_ids);
         }
 
-        // Children as nested branch.
-        $children = $person->get_children();
-        $visible_children = array();
-        foreach ($children as $child) {
-            if ($child->can_current_user_view() && $child->show_on_tree()) {
-                $visible_children[] = $child;
-            }
-        }
-        foreach ($visible_children as $child) {
-            $this->render_person_branch($child, $visited);
+        return $data;
+    }
+
+    /**
+     * Map one family user to a family-chart datum object.
+     *
+     * @param Graham_FamilyTreeUser $person      Person to map.
+     * @param string[]              $visible_ids IDs included in this chart.
+     * @return array
+     */
+    private function person_to_family_chart_datum(Graham_FamilyTreeUser $person, array $visible_ids) {
+        $wp_user = $person->get_wp_user();
+        // family-chart: M/F color cards; any other value uses genderless styling.
+        $gender = $person->get_sex();
+        if ($gender !== 'M' && $gender !== 'F') {
+            $gender = '';
         }
 
-        echo '</li>';
-        echo '</ul>';
+        $filter_ids = function ($ids) use ($visible_ids) {
+            $out = array();
+            foreach ($ids as $id) {
+                $id = (string) (int) $id;
+                if (in_array($id, $visible_ids, true)) {
+                    $out[] = $id;
+                }
+            }
+            return $out;
+        };
+
+        $avatar = $person->get_photo_url(128);
+
+        return array(
+            'id'   => (string) $person->get_id(),
+            'data' => array(
+                'gender'      => $gender,
+                'first name'  => $wp_user->first_name !== '' ? $wp_user->first_name : $person->get_display_name(),
+                'last name'   => $wp_user->last_name,
+                'birthday'    => $person->get_birth_date(),
+                'avatar'      => $avatar,
+                'author_url'  => get_author_posts_url($person->get_id()),
+            ),
+            'rels' => array(
+                'parents'  => $filter_ids($person->get_parent_ids()),
+                'spouses'  => $filter_ids($person->get_spouse_ids()),
+                'children' => $filter_ids($person->get_child_ids()),
+            ),
+        );
     }
 }

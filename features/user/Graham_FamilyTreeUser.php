@@ -61,11 +61,14 @@ class Graham_FamilyTreeUser {
                 'birth_date'  => '',
                 'death_date'  => '',
                 'birth_place' => '',
+                'sex'         => '', // M, F, or empty (unset)
+                'photo_id'    => 0,  // Media library attachment for tree avatar
             ),
             'relationships' => array(
-                'parent_ids' => array(),
-                'spouse_ids' => array(),
-                'child_ids'  => array(),
+                'parent_ids'   => array(),
+                'spouse_ids'   => array(),
+                'spouse_dates' => array(), // spouse_id => Y-m-d when the partnership began
+                'child_ids'    => array(),
             ),
             'permissions' => array(
                 'visibility'       => 'members',
@@ -95,6 +98,12 @@ class Graham_FamilyTreeUser {
                 ),
                 'spouse_ids' => self::normalize_id_list(
                     isset($stored['relationships']['spouse_ids']) ? $stored['relationships']['spouse_ids'] : array()
+                ),
+                'spouse_dates' => self::normalize_spouse_dates(
+                    isset($stored['relationships']['spouse_dates']) ? $stored['relationships']['spouse_dates'] : array(),
+                    self::normalize_id_list(
+                        isset($stored['relationships']['spouse_ids']) ? $stored['relationships']['spouse_ids'] : array()
+                    )
                 ),
                 'child_ids' => self::normalize_id_list(
                     isset($stored['relationships']['child_ids']) ? $stored['relationships']['child_ids'] : array()
@@ -159,6 +168,47 @@ class Graham_FamilyTreeUser {
     }
 
     /**
+     * Normalize spouse_id => Y-m-d map; drop unknown spouses and invalid dates.
+     *
+     * @param mixed $dates      Raw map.
+     * @param int[] $spouse_ids Allowed spouse IDs (empty = keep any valid pair).
+     * @return array<int,string>
+     */
+    public static function normalize_spouse_dates($dates, array $spouse_ids = array()) {
+        if (!is_array($dates)) {
+            return array();
+        }
+
+        $allowed = array();
+        foreach ($spouse_ids as $id) {
+            $allowed[(int) $id] = true;
+        }
+
+        $clean = array();
+        foreach ($dates as $spouse_id => $date) {
+            $spouse_id = absint($spouse_id);
+            if ($spouse_id < 1) {
+                continue;
+            }
+            if (!empty($allowed) && !isset($allowed[$spouse_id])) {
+                continue;
+            }
+
+            $date = is_string($date) ? trim($date) : '';
+            if ($date === '') {
+                continue;
+            }
+            $dt = DateTime::createFromFormat('Y-m-d', $date);
+            if (!$dt || $dt->format('Y-m-d') !== $date) {
+                continue;
+            }
+            $clean[$spouse_id] = $date;
+        }
+
+        return $clean;
+    }
+
+    /**
      * Underlying WordPress user.
      *
      * @return WP_User
@@ -219,6 +269,54 @@ class Graham_FamilyTreeUser {
      */
     public function get_birth_place() {
         return (string) $this->profile['personal']['birth_place'];
+    }
+
+    /**
+     * Sex for chart layout/colors: M, F, or empty.
+     *
+     * @return string
+     */
+    public function get_sex() {
+        $sex = (string) $this->profile['personal']['sex'];
+        if ($sex === 'M' || $sex === 'F') {
+            return $sex;
+        }
+        // Legacy key from earlier builds.
+        $legacy = isset($this->profile['personal']['gender'])
+            ? (string) $this->profile['personal']['gender']
+            : '';
+        if ($legacy === 'M' || $legacy === 'F') {
+            return $legacy;
+        }
+        return '';
+    }
+
+    /**
+     * Local profile photo attachment ID (0 if none).
+     *
+     * @return int
+     */
+    public function get_photo_id() {
+        return absint($this->profile['personal']['photo_id']);
+    }
+
+    /**
+     * Best available avatar URL: local photo, then Gravatar/WP avatar.
+     *
+     * @param int $size Pixel size hint.
+     * @return string
+     */
+    public function get_photo_url($size = 128) {
+        $photo_id = $this->get_photo_id();
+        if ($photo_id > 0) {
+            $url = wp_get_attachment_image_url($photo_id, array($size, $size));
+            if (is_string($url) && $url !== '') {
+                return $url;
+            }
+        }
+
+        $avatar = get_avatar_url($this->get_id(), array('size' => $size));
+        return is_string($avatar) ? $avatar : '';
     }
 
     /**
@@ -297,6 +395,30 @@ class Graham_FamilyTreeUser {
      */
     public function get_spouse_ids() {
         return $this->profile['relationships']['spouse_ids'];
+    }
+
+    /**
+     * Marriage / partnership start dates keyed by spouse user ID.
+     *
+     * @return array<int,string>
+     */
+    public function get_spouse_dates() {
+        return isset($this->profile['relationships']['spouse_dates'])
+            && is_array($this->profile['relationships']['spouse_dates'])
+            ? $this->profile['relationships']['spouse_dates']
+            : array();
+    }
+
+    /**
+     * Date this person became spouse with a given user (Y-m-d or empty).
+     *
+     * @param int $spouse_id Related user ID.
+     * @return string
+     */
+    public function get_spouse_date($spouse_id) {
+        $spouse_id = (int) $spouse_id;
+        $dates = $this->get_spouse_dates();
+        return isset($dates[$spouse_id]) ? (string) $dates[$spouse_id] : '';
     }
 
     /**

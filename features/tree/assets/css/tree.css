@@ -1,4 +1,4 @@
-/* Family tree shortcode layout */
+/* Family tree shortcode + family-chart container */
 .gra-tree-tree {
     margin: 1.5rem 0;
 }
@@ -7,36 +7,32 @@
     margin-bottom: 1rem;
 }
 
-.gra-tree-tree__list {
-    list-style: none;
-    margin: 0.5rem 0 0.5rem 1.25rem;
-    padding: 0;
-    border-left: 1px solid #ccc;
+.gra-tree-tree__chart {
+    margin: 0 auto;
+    background-color: #f7f7f7;
+    border: 1px solid #ddd;
+    overflow: hidden;
 }
 
-.gra-tree-tree__list > .gra-tree-tree__list {
-    margin-left: 1rem;
+/*
+ * family-chart draws links as white (for its dark default theme).
+ * Override so connections stay visible on our light chart background.
+ */
+.gra-tree-tree__chart .link {
+    stroke: #3a3a3a !important;
+    stroke-width: 2.5px !important;
+    stroke-opacity: 1;
 }
 
-.gra-tree-tree__person {
-    padding: 0.35rem 0 0.35rem 0.85rem;
-    position: relative;
+.gra-tree-tree__chart .link.f3-path-to-main {
+    stroke: #1a1a1a !important;
+    stroke-width: 3.5px !important;
 }
 
-.gra-tree-tree__person::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 0.9em;
-    width: 0.65rem;
-    border-top: 1px solid #ccc;
+.gra-tree-tree__chart .card {
+    cursor: pointer;
 }
 
-.gra-tree-tree__name {
-    font-weight: 600;
-}
-
-.gra-tree-tree__spouses {
-    color: #555;
-    font-weight: 400;
+.gra-tree-tree-error {
+    color: #666;
 }

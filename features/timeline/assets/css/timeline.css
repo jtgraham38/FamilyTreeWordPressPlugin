@@ -1,6 +1,6 @@
 /* Timeline shortcode layout */
 .gra-tree-timeline {
-    max-width: 40rem;
+    max-width: 100%;
     margin: 1.5rem 0;
 }
 
@@ -8,41 +8,32 @@
     margin-bottom: 1rem;
 }
 
-.gra-tree-timeline__list {
-    list-style: none;
+.gra-tree-timeline__empty {
     margin: 0;
-    padding: 0;
-    border-left: 2px solid #c5c5c5;
-}
-
-.gra-tree-timeline__item {
-    position: relative;
-    padding: 0 0 1.25rem 1.25rem;
-}
-
-.gra-tree-timeline__item::before {
-    content: "";
-    position: absolute;
-    left: -0.4rem;
-    top: 0.35rem;
-    width: 0.65rem;
-    height: 0.65rem;
-    border-radius: 50%;
-    background: #555;
-}
-
-.gra-tree-timeline__date {
-    display: block;
-    font-size: 0.85em;
     color: #666;
-    margin-bottom: 0.25rem;
 }
 
-.gra-tree-timeline__title {
-    display: block;
+/* d3-milestones chart mount */
+.gra-tree-timeline__chart {
+    width: 100%;
+    min-height: 14rem;
+    overflow-x: auto;
 }
 
-.gra-tree-timeline__body {
-    margin: 0.35rem 0 0;
-    color: #444;
+.gra-tree-timeline__chart .milestones {
+    width: 100%;
+}
+
+/* Soften library defaults to fit theme content width */
+.gra-tree-timeline .milestones__group__label {
+    font-size: 0.85em;
+}
+
+.gra-tree-timeline .milestones__group__label-text {
+    cursor: default;
+}
+
+.gra-tree-timeline a.milestones__group__label-text {
+    cursor: pointer;
+    text-decoration: underline;
 }

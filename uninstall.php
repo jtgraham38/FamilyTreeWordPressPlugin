@@ -21,6 +21,7 @@ $gra_tree_config = array(
     'version'                 => '1.0.0',
     'timeline_posts_per_page' => 50,
     'max_parents'             => 2,
+    'family_chart_height'     => 700,
 );
 
 // Rebuild the plugin so feature uninstall methods can run.

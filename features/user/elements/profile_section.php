@@ -17,6 +17,14 @@ if (!defined('ABSPATH')) {
 $personal = $profile['personal'];
 $relationships = $profile['relationships'];
 $permissions = $profile['permissions'];
+
+// Prefer sex; fall back to legacy gender; otherwise unset.
+$sex_value = '';
+if (!empty($personal['sex']) && ($personal['sex'] === 'M' || $personal['sex'] === 'F')) {
+    $sex_value = $personal['sex'];
+} elseif (!empty($personal['gender']) && ($personal['gender'] === 'M' || $personal['gender'] === 'F')) {
+    $sex_value = $personal['gender'];
+}
 ?>
 <h2><?php echo esc_html__('Family Tree', 'graham-family-tree'); ?></h2>
 <?php wp_nonce_field($nonce_action, $nonce_name); ?>
@@ -57,6 +65,68 @@ $permissions = $profile['permissions'];
             />
         </td>
     </tr>
+    <tr>
+        <th><label for="<?php echo esc_attr($field_prefix); ?>_sex"><?php echo esc_html__('Sex', 'graham-family-tree'); ?></label></th>
+        <td>
+            <select
+                name="<?php echo esc_attr($field_prefix); ?>[personal][sex]"
+                id="<?php echo esc_attr($field_prefix); ?>_sex"
+            >
+                <option value="" <?php selected($sex_value, ''); ?>><?php echo esc_html__('Not set', 'graham-family-tree'); ?></option>
+                <option value="M" <?php selected($sex_value, 'M'); ?>><?php echo esc_html__('Male', 'graham-family-tree'); ?></option>
+                <option value="F" <?php selected($sex_value, 'F'); ?>><?php echo esc_html__('Female', 'graham-family-tree'); ?></option>
+            </select>
+            <p class="description"><?php echo esc_html__('Used for family tree card colors (male/female).', 'graham-family-tree'); ?></p>
+        </td>
+    </tr>
+    <tr>
+        <th><?php echo esc_html__('Profile photo', 'graham-family-tree'); ?></th>
+        <td>
+            <?php
+            $photo_id = isset($personal['photo_id']) ? absint($personal['photo_id']) : 0;
+            $photo_url = $photo_id > 0 ? wp_get_attachment_image_url($photo_id, array(96, 96)) : '';
+            ?>
+            <div class="gra-tree-photo-field" data-photo-field>
+                <div class="gra-tree-photo-field__preview" style="margin-bottom: 8px;">
+                    <?php if (is_string($photo_url) && $photo_url !== '') : ?>
+                        <img
+                            src="<?php echo esc_url($photo_url); ?>"
+                            alt=""
+                            width="96"
+                            height="96"
+                            style="object-fit: cover; border-radius: 4px;"
+                            data-photo-preview
+                        />
+                    <?php else : ?>
+                        <img
+                            src=""
+                            alt=""
+                            width="96"
+                            height="96"
+                            style="object-fit: cover; border-radius: 4px; display: none;"
+                            data-photo-preview
+                        />
+                    <?php endif; ?>
+                </div>
+                <input
+                    type="hidden"
+                    name="<?php echo esc_attr($field_prefix); ?>[personal][photo_id]"
+                    id="<?php echo esc_attr($field_prefix); ?>_photo_id"
+                    value="<?php echo esc_attr((string) $photo_id); ?>"
+                    data-photo-id
+                />
+                <button type="button" class="button" data-photo-select>
+                    <?php echo esc_html__('Select photo', 'graham-family-tree'); ?>
+                </button>
+                <button type="button" class="button" data-photo-remove <?php echo $photo_id > 0 ? '' : 'style="display:none;"'; ?>>
+                    <?php echo esc_html__('Remove photo', 'graham-family-tree'); ?>
+                </button>
+                <p class="description">
+                    <?php echo esc_html__('Optional local photo for the family tree. Falls back to Gravatar if empty.', 'graham-family-tree'); ?>
+                </p>
+            </div>
+        </td>
+    </tr>
 
     <?php
     // Relationship multi-selects (parents, spouses, children).
@@ -67,7 +137,7 @@ $permissions = $profile['permissions'];
         ),
         'spouse_ids' => array(
             'label' => __('Spouses', 'graham-family-tree'),
-            'help'  => __('Spouse links are kept in sync both ways on save.', 'graham-family-tree'),
+            'help'  => __('Spouse links are kept in sync both ways on save. Set a start date below for each spouse.', 'graham-family-tree'),
         ),
         'child_ids' => array(
             'label' => __('Children', 'graham-family-tree'),
@@ -109,6 +179,64 @@ $permissions = $profile['permissions'];
                     <p class="description"><?php echo esc_html__('Only administrators can edit relationships.', 'graham-family-tree'); ?></p>
                 <?php elseif ($rel_meta['help'] !== '') : ?>
                     <p class="description"><?php echo esc_html($rel_meta['help']); ?></p>
+                <?php endif; ?>
+
+                <?php
+                // Per-spouse marriage / partnership start dates (shown for current selection).
+                if ($rel_key === 'spouse_ids' && !empty($selected)) :
+                    $spouse_dates = isset($relationships['spouse_dates']) && is_array($relationships['spouse_dates'])
+                        ? $relationships['spouse_dates']
+                        : array();
+                    ?>
+                    <fieldset style="margin-top: 1em;">
+                        <legend><?php echo esc_html__('Became spouse on', 'graham-family-tree'); ?></legend>
+                        <p class="description" style="margin-top: 0;">
+                            <?php echo esc_html__('Optional date each partnership began. Save after adding a new spouse to set their date.', 'graham-family-tree'); ?>
+                        </p>
+                        <?php foreach ($selected as $spouse_id) :
+                            $spouse_user = get_userdata((int) $spouse_id);
+                            if (!$spouse_user instanceof WP_User) {
+                                continue;
+                            }
+                            $date_value = '';
+                            if (isset($spouse_dates[(int) $spouse_id])) {
+                                $date_value = (string) $spouse_dates[(int) $spouse_id];
+                            } elseif (isset($spouse_dates[(string) $spouse_id])) {
+                                $date_value = (string) $spouse_dates[(string) $spouse_id];
+                            }
+                            $date_id = $field_prefix . '_spouse_date_' . (int) $spouse_id;
+                            ?>
+                            <p>
+                                <label for="<?php echo esc_attr($date_id); ?>">
+                                    <?php
+                                    echo esc_html(
+                                        sprintf(
+                                            /* translators: %s: spouse display name */
+                                            __('With %s', 'graham-family-tree'),
+                                            $spouse_user->display_name
+                                        )
+                                    );
+                                    ?>
+                                </label>
+                                <br />
+                                <input
+                                    type="date"
+                                    name="<?php echo esc_attr($field_prefix); ?>[relationships][spouse_dates][<?php echo esc_attr((string) (int) $spouse_id); ?>]"
+                                    id="<?php echo esc_attr($date_id); ?>"
+                                    value="<?php echo esc_attr($date_value); ?>"
+                                    class="regular-text"
+                                    <?php disabled(!$can_edit_relationships); ?>
+                                />
+                                <?php if (!$can_edit_relationships && $date_value !== '') : ?>
+                                    <input
+                                        type="hidden"
+                                        name="<?php echo esc_attr($field_prefix); ?>[relationships][spouse_dates][<?php echo esc_attr((string) (int) $spouse_id); ?>]"
+                                        value="<?php echo esc_attr($date_value); ?>"
+                                    />
+                                <?php endif; ?>
+                            </p>
+                        <?php endforeach; ?>
+                    </fieldset>
                 <?php endif; ?>
             </td>
         </tr>
