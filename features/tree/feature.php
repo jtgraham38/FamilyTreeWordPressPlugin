@@ -82,7 +82,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
     }
 
     /**
-     * Shortcode callback: prefixed tree tag with optional root_user_id.
+     * Shortcode callback: optional root_user_id, or all=1 for every visible member.
      *
      * @param array|string $atts Shortcode attributes.
      * @return string
@@ -91,35 +91,56 @@ class FamilyTree_TreeFeature extends PluginFeature {
         $atts = shortcode_atts(
             array(
                 'root_user_id' => 0,
+                'all'          => '0',
             ),
             $atts,
             $this->prefixed('tree')
         );
 
-        $root_id = absint($atts['root_user_id']);
-        if ($root_id < 1) {
-            $root_id = (int) get_the_author_meta('ID');
-            if ($root_id < 1) {
-                $root_id = get_current_user_id();
-            }
-        }
-
-        // Resolve the root person through the user feature.
+        $show_all = in_array(strtolower((string) $atts['all']), array('1', 'true', 'yes'), true);
         $user_feature = $this->get_feature('user');
-        $root = $user_feature ? $user_feature->get_family_user($root_id) : null;
-        if (!$root instanceof Graham_FamilyTreeUser) {
+        if (!$user_feature) {
             return '<p class="gra-tree-tree-error">'
-                . esc_html__('Person not found.', 'graham-family-tree')
+                . esc_html__('Family tree is not available.', 'graham-family-tree')
                 . '</p>';
         }
 
-        if (!$root->can_current_user_view() || !$root->show_on_tree()) {
-            return '<p class="gra-tree-tree-error">'
-                . esc_html__('This family tree is not available.', 'graham-family-tree')
-                . '</p>';
+        $root = null;
+        $chart_data = array();
+        $main_id = '';
+
+        if ($show_all) {
+            // Full site tree: every member the viewer may see.
+            $chart_data = $this->build_all_family_chart_data();
+            if (!empty($chart_data)) {
+                $main_id = $this->pick_main_id_from_chart_data($chart_data);
+            }
+        } else {
+            $root_id = absint($atts['root_user_id']);
+            if ($root_id < 1) {
+                $root_id = (int) get_the_author_meta('ID');
+                if ($root_id < 1) {
+                    $root_id = get_current_user_id();
+                }
+            }
+
+            $root = $user_feature->get_family_user($root_id);
+            if (!$root instanceof Graham_FamilyTreeUser) {
+                return '<p class="gra-tree-tree-error">'
+                    . esc_html__('Person not found.', 'graham-family-tree')
+                    . '</p>';
+            }
+
+            if (!$root->can_current_user_view() || !$root->show_on_tree()) {
+                return '<p class="gra-tree-tree-error">'
+                    . esc_html__('This family tree is not available.', 'graham-family-tree')
+                    . '</p>';
+            }
+
+            $chart_data = $this->build_family_chart_data($root);
+            $main_id = (string) $root->get_id();
         }
 
-        $chart_data = $this->build_family_chart_data($root);
         if (empty($chart_data)) {
             return '<p class="gra-tree-tree-error">'
                 . esc_html__('No visible family members to display.', 'graham-family-tree')
@@ -171,14 +192,63 @@ class FamilyTree_TreeFeature extends PluginFeature {
             }
         }
 
+        return $this->people_to_chart_data($people);
+    }
+
+    /**
+     * Include every visible, tree-enabled member (not limited to one root's network).
+     *
+     * @return array[]
+     */
+    private function build_all_family_chart_data() {
+        $user_ids = get_users(array(
+            'fields' => 'ID',
+            'number' => -1,
+        ));
+
+        $people = array();
+        foreach ($user_ids as $user_id) {
+            $person = Graham_FamilyTreeUser::from_user_id((int) $user_id);
+            if (!$person instanceof Graham_FamilyTreeUser) {
+                continue;
+            }
+            if (!$person->can_current_user_view() || !$person->show_on_tree()) {
+                continue;
+            }
+            $people[$person->get_id()] = $person;
+        }
+
+        return $this->people_to_chart_data($people);
+    }
+
+    /**
+     * Convert a person map into family-chart datums with filtered rels.
+     *
+     * @param array<int,Graham_FamilyTreeUser> $people Visible people keyed by ID.
+     * @return array[]
+     */
+    private function people_to_chart_data(array $people) {
         $visible_ids = array_map('strval', array_keys($people));
         $data = array();
-
         foreach ($people as $person) {
             $data[] = $this->person_to_family_chart_datum($person, $visible_ids);
         }
-
         return $data;
+    }
+
+    /**
+     * Choose an initial focus: prefer someone with no parents, else first ID.
+     *
+     * @param array[] $chart_data family-chart data.
+     * @return string
+     */
+    private function pick_main_id_from_chart_data(array $chart_data) {
+        foreach ($chart_data as $datum) {
+            if (empty($datum['rels']['parents'])) {
+                return (string) $datum['id'];
+            }
+        }
+        return isset($chart_data[0]['id']) ? (string) $chart_data[0]['id'] : '';
     }
 
     /**
