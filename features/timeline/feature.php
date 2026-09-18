@@ -38,22 +38,22 @@ class FamilyTree_TimelineFeature extends PluginFeature {
 
         $base = $this->get_base_url() . 'features/timeline/assets/';
 
-        // Vendor: d3-milestones CSS/JS (https://github.com/walterra/d3-milestones).
+        // d3-milestones library (https://github.com/walterra/d3-milestones).
         wp_register_style(
             $this->prefixed('d3-milestones'),
-            $base . 'vendor/d3-milestones.css',
+            $base . 'css/d3-milestones.css',
             array(),
             $version
         );
         wp_register_script(
             $this->prefixed('d3-milestones'),
-            $base . 'vendor/d3-milestones.min.js',
+            $base . 'js/d3-milestones.min.js',
             array(),
             $version,
             true
         );
 
-        // Plugin timeline chrome + initializer (depends on the vendor script).
+        // Plugin timeline chrome + initializer (depends on d3-milestones).
         wp_register_style(
             $this->prefixed('timeline'),
             $base . 'css/timeline.css',

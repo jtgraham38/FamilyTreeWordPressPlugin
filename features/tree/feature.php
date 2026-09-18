@@ -43,7 +43,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
         // D3 (peer dependency of family-chart).
         wp_register_script(
             $this->prefixed('d3'),
-            $base . 'vendor/d3/d3.min.js',
+            $base . 'js/d3.min.js',
             array(),
             '7.9.0',
             true
@@ -52,7 +52,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
         // family-chart UMD build (exposes global f3).
         wp_register_script(
             $this->prefixed('family-chart'),
-            $base . 'vendor/family-chart/family-chart.min.js',
+            $base . 'js/family-chart.min.js',
             array($this->prefixed('d3')),
             '0.9.0',
             true
@@ -60,7 +60,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
 
         wp_register_style(
             $this->prefixed('family-chart'),
-            $base . 'vendor/family-chart/styles/family-chart.css',
+            $base . 'css/family-chart.css',
             array(),
             '0.9.0'
         );
