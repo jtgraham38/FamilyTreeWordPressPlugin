@@ -235,7 +235,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
         $visible_ids = array_map('strval', array_keys($people));
         $data = array();
         foreach ($people as $person) {
-            $data[] = $this->person_to_family_chart_datum($person, $visible_ids);
+            $data[] = $this->person_to_family_chart_datum($person, $visible_ids, $people);
         }
         return $data;
     }
@@ -285,11 +285,12 @@ class FamilyTree_TreeFeature extends PluginFeature {
     /**
      * Map one family user to a family-chart datum object.
      *
-     * @param Graham_FamilyTreeUser $person      Person to map.
-     * @param string[]              $visible_ids IDs included in this chart.
+     * @param Graham_FamilyTreeUser                 $person      Person to map.
+     * @param string[]                              $visible_ids IDs included in this chart.
+     * @param array<int,Graham_FamilyTreeUser>      $people      Visible people keyed by ID.
      * @return array
      */
-    private function person_to_family_chart_datum(Graham_FamilyTreeUser $person, array $visible_ids) {
+    private function person_to_family_chart_datum(Graham_FamilyTreeUser $person, array $visible_ids, array $people) {
         $wp_user = $person->get_wp_user();
         // family-chart: M/F color cards; any other value uses genderless styling.
         $gender = $person->get_sex();
@@ -308,6 +309,23 @@ class FamilyTree_TreeFeature extends PluginFeature {
             return $out;
         };
 
+        // Children left-to-right: oldest birth date first, unknown dates last.
+        $child_ids = $filter_ids($person->get_child_ids());
+        usort($child_ids, function ($a, $b) use ($people) {
+            $a_date = isset($people[(int) $a]) ? $people[(int) $a]->get_birth_date() : '';
+            $b_date = isset($people[(int) $b]) ? $people[(int) $b]->get_birth_date() : '';
+            if ($a_date === '' && $b_date === '') {
+                return 0;
+            }
+            if ($a_date === '') {
+                return 1;
+            }
+            if ($b_date === '') {
+                return -1;
+            }
+            return strcmp($a_date, $b_date);
+        });
+
         $avatar = $person->get_photo_url(128);
 
         return array(
@@ -323,7 +341,7 @@ class FamilyTree_TreeFeature extends PluginFeature {
             'rels' => array(
                 'parents'  => $filter_ids($person->get_parent_ids()),
                 'spouses'  => $filter_ids($person->get_spouse_ids()),
-                'children' => $filter_ids($person->get_child_ids()),
+                'children' => $child_ids,
             ),
         );
     }

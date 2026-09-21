@@ -20,10 +20,35 @@ class FamilyTree_ProfileFeature extends PluginFeature {
     }
 
     /**
-     * Register the profile shortcode.
+     * Register the profile shortcode and the admin edit-user button.
      */
     public function add_actions() {
         add_shortcode($this->prefixed('profile'), array($this, 'render_shortcode'));
+        add_action('loop_start', array($this, 'render_admin_edit_button'));
+    }
+
+    /**
+     * Print an edit-user link for admins viewing an author profile.
+     *
+     * @param WP_Query $query Current query.
+     */
+    public function render_admin_edit_button($query) {
+        if (is_admin() || !is_author() || !$query instanceof WP_Query || !$query->is_main_query()) {
+            return;
+        }
+
+        if (!current_user_can('edit_users')) {
+            return;
+        }
+
+        $edit_url = get_edit_user_link((int) get_queried_object_id());
+        if ($edit_url === '') {
+            return;
+        }
+
+        echo '<p><a class="gra-tree-admin-edit" href="' . esc_url($edit_url) . '">'
+            . esc_html__('Edit user profile', 'graham-family-tree')
+            . '</a></p>';
     }
 
     /**
@@ -163,7 +188,18 @@ class FamilyTree_ProfileFeature extends PluginFeature {
             );
         }
 
-        if (empty($parts)) {
+        // Profile owners get a link to edit their WordPress / family-tree profile.
+        $edit_url = '';
+        if ($user_feature && $user_feature->current_user_can_edit($person->get_id())
+            && (int) get_current_user_id() === (int) $person->get_id()
+        ) {
+            $edit_url = (string) get_edit_user_link($person->get_id());
+            if ($edit_url === '') {
+                $edit_url = (string) get_edit_profile_url($person->get_id());
+            }
+        }
+
+        if (empty($parts) && $edit_url === '') {
             return '';
         }
 
