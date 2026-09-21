@@ -90,8 +90,9 @@ class FamilyTree_TreeFeature extends PluginFeature {
     public function render_shortcode($atts) {
         $atts = shortcode_atts(
             array(
-                'root_user_id' => 0,
-                'all'          => '0',
+                'root_user_id'  => 0,
+                'all'           => '0',
+                'start_user_id' => 0,
             ),
             $atts,
             $this->prefixed('tree')
@@ -113,7 +114,10 @@ class FamilyTree_TreeFeature extends PluginFeature {
             // Full site tree: every member the viewer may see.
             $chart_data = $this->build_all_family_chart_data();
             if (!empty($chart_data)) {
-                $main_id = $this->pick_main_id_from_chart_data($chart_data);
+                $main_id = $this->pick_main_id_from_chart_data(
+                    $chart_data,
+                    absint($atts['start_user_id'])
+                );
             }
         } else {
             $root_id = absint($atts['root_user_id']);
@@ -237,17 +241,44 @@ class FamilyTree_TreeFeature extends PluginFeature {
     }
 
     /**
-     * Choose an initial focus: prefer someone with no parents, else first ID.
+     * Choose an initial focus for the all-users tree.
      *
-     * @param array[] $chart_data family-chart data.
+     * Optional start_user_id wins when that person is on the chart.
+     * Otherwise the person born least recently (earliest birth date).
+     *
+     * @param array[] $chart_data    family-chart data.
+     * @param int     $start_user_id Optional focus user ID.
      * @return string
      */
-    private function pick_main_id_from_chart_data(array $chart_data) {
-        foreach ($chart_data as $datum) {
-            if (empty($datum['rels']['parents'])) {
-                return (string) $datum['id'];
+    private function pick_main_id_from_chart_data(array $chart_data, $start_user_id = 0) {
+        $start_user_id = (int) $start_user_id;
+
+        // Use the requested start person when they are visible on this chart.
+        if ($start_user_id > 0) {
+            foreach ($chart_data as $datum) {
+                if ((int) $datum['id'] === $start_user_id) {
+                    return (string) $datum['id'];
+                }
             }
         }
+
+        // Default: earliest birth date among members who have one.
+        $oldest_id = '';
+        $oldest_date = '';
+        foreach ($chart_data as $datum) {
+            $birthday = isset($datum['data']['birthday']) ? (string) $datum['data']['birthday'] : '';
+            if ($birthday === '') {
+                continue;
+            }
+            if ($oldest_date === '' || strcmp($birthday, $oldest_date) < 0) {
+                $oldest_date = $birthday;
+                $oldest_id = (string) $datum['id'];
+            }
+        }
+        if ($oldest_id !== '') {
+            return $oldest_id;
+        }
+
         return isset($chart_data[0]['id']) ? (string) $chart_data[0]['id'] : '';
     }
 

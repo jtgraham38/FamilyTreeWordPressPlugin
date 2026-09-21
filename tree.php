@@ -26,6 +26,7 @@ use jtgraham38\jgwordpresskit\Plugin;
 // Load feature classes.
 require_once plugin_dir_path(__FILE__) . 'features/settings/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/user/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/profile/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/timeline/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/tree/feature.php';
 
@@ -48,6 +49,7 @@ $plugin = new Plugin(
 // Register features.
 $plugin->register_feature('settings', new FamilyTree_SettingsFeature());
 $plugin->register_feature('user', new FamilyTree_UserFeature());
+$plugin->register_feature('profile', new FamilyTree_ProfileFeature());
 $plugin->register_feature('timeline', new FamilyTree_TimelineFeature());
 $plugin->register_feature('tree', new FamilyTree_TreeFeature());
 

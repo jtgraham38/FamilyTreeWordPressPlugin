@@ -188,6 +188,40 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             }
         }
 
+        // Parents' birth and death dates as life events (link to that parent).
+        foreach ($person->get_parents() as $parent) {
+            $parent_url = get_author_posts_url($parent->get_id());
+            $parent_birth = $parent->get_birth_date();
+            $parent_death = $parent->get_death_date();
+
+            if ($parent_birth !== '') {
+                $events[] = array(
+                    'date'  => $parent_birth,
+                    'title' => sprintf(
+                        /* translators: %s: parent display name */
+                        __('Birth of parent %s', 'graham-family-tree'),
+                        $parent->get_display_name()
+                    ),
+                    'body'  => $parent->get_birth_place(),
+                    'type'  => 'birth',
+                    'url'   => $parent_url,
+                );
+            }
+            if ($parent_death !== '') {
+                $events[] = array(
+                    'date'  => $parent_death,
+                    'title' => sprintf(
+                        /* translators: %s: parent display name */
+                        __('Death of parent %s', 'graham-family-tree'),
+                        $parent->get_display_name()
+                    ),
+                    'body'  => '',
+                    'type'  => 'death',
+                    'url'   => $parent_url,
+                );
+            }
+        }
+
         // Marriage / partnership start dates → link to the spouse.
         foreach ($person->get_spouses() as $spouse) {
             $married_on = $person->get_spouse_date($spouse->get_id());

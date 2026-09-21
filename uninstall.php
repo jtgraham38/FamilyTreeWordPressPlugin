@@ -11,6 +11,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 require_once __DIR__ . '/vendor/autoload.php';
 require_once __DIR__ . '/features/settings/feature.php';
 require_once __DIR__ . '/features/user/feature.php';
+require_once __DIR__ . '/features/profile/feature.php';
 require_once __DIR__ . '/features/timeline/feature.php';
 require_once __DIR__ . '/features/tree/feature.php';
 
@@ -33,6 +34,7 @@ $plugin = new Plugin(
 );
 $plugin->register_feature('settings', new FamilyTree_SettingsFeature());
 $plugin->register_feature('user', new FamilyTree_UserFeature());
+$plugin->register_feature('profile', new FamilyTree_ProfileFeature());
 $plugin->register_feature('timeline', new FamilyTree_TimelineFeature());
 $plugin->register_feature('tree', new FamilyTree_TreeFeature());
 $plugin->uninstall();

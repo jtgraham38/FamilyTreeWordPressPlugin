@@ -108,7 +108,17 @@ class FamilyTree_UserFeature extends PluginFeature {
      * @return bool
      */
     public function current_user_can_edit($user_id) {
-        return current_user_can('edit_user', (int) $user_id);
+        $user_id = (int) $user_id;
+        if ($user_id < 1 || !is_user_logged_in()) {
+            return false;
+        }
+
+        // Every logged-in user may edit their own family-tree profile.
+        if ((int) get_current_user_id() === $user_id) {
+            return true;
+        }
+
+        return current_user_can('edit_user', $user_id);
     }
 
     /**
