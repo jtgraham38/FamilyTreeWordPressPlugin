@@ -206,6 +206,7 @@ class FamilyTree_UserFeature extends PluginFeature {
         $personal_in = isset($data['personal']) && is_array($data['personal']) ? $data['personal'] : array();
         $rels_in = isset($data['relationships']) && is_array($data['relationships']) ? $data['relationships'] : array();
         $perms_in = isset($data['permissions']) && is_array($data['permissions']) ? $data['permissions'] : array();
+        $notes_in = isset($data['notifications']) && is_array($data['notifications']) ? $data['notifications'] : array();
 
         $personal = array(
             'birth_date'  => $this->sanitize_date_field(
@@ -278,6 +279,19 @@ class FamilyTree_UserFeature extends PluginFeature {
             ? !empty($perms_in['show_on_timeline'])
             : !empty($old['permissions']['show_on_timeline']);
 
+        // Email reach for other people's birthdays, anniversaries, and remembrances.
+        $old_notes = isset($old['notifications']) && is_array($old['notifications']) ? $old['notifications'] : array();
+        $notifications = array();
+        foreach (array('birthdays', 'anniversaries', 'remembrances') as $kind) {
+            $value = isset($notes_in[$kind])
+                ? sanitize_text_field($notes_in[$kind])
+                : (isset($old_notes[$kind]) ? (string) $old_notes[$kind] : 'immediate');
+            if (!in_array($value, array('all', 'immediate', 'none'), true)) {
+                $value = 'immediate';
+            }
+            $notifications[$kind] = $value;
+        }
+
         return array(
             'personal' => $personal,
             'relationships' => array(
@@ -291,6 +305,7 @@ class FamilyTree_UserFeature extends PluginFeature {
                 'show_on_tree'     => $show_on_tree,
                 'show_on_timeline' => $show_on_timeline,
             ),
+            'notifications' => $notifications,
         );
     }
 

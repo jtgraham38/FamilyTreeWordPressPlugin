@@ -279,4 +279,45 @@ if (!empty($personal['sex']) && ($personal['sex'] === 'M' || $personal['sex'] ==
             </label>
         </td>
     </tr>
+    <tr>
+        <th><?php echo esc_html__('Email notifications', 'graham-family-tree'); ?></th>
+        <td>
+            <p class="description">
+                <?php echo esc_html__('All includes every person. Immediate includes parents, siblings, and children. None sends nothing except your own birthday and anniversary.', 'graham-family-tree'); ?>
+            </p>
+            <?php
+            $notification_prefs = isset($profile['notifications']) && is_array($profile['notifications'])
+                ? $profile['notifications']
+                : array();
+            $pref_fields = array(
+                'birthdays'     => __('Birthdays', 'graham-family-tree'),
+                'anniversaries' => __('Anniversaries', 'graham-family-tree'),
+                'remembrances'  => __('Remembrances', 'graham-family-tree'),
+            );
+            $pref_choices = array(
+                'all'       => __('All', 'graham-family-tree'),
+                'immediate' => __('Immediate', 'graham-family-tree'),
+                'none'      => __('None', 'graham-family-tree'),
+            );
+            foreach ($pref_fields as $pref_key => $pref_label) :
+                $pref_value = isset($notification_prefs[$pref_key]) ? (string) $notification_prefs[$pref_key] : 'immediate';
+                $pref_id = $field_prefix . '_notify_' . $pref_key;
+                ?>
+                <p>
+                    <label for="<?php echo esc_attr($pref_id); ?>"><?php echo esc_html($pref_label); ?></label>
+                    <br />
+                    <select
+                        name="<?php echo esc_attr($field_prefix); ?>[notifications][<?php echo esc_attr($pref_key); ?>]"
+                        id="<?php echo esc_attr($pref_id); ?>"
+                    >
+                        <?php foreach ($pref_choices as $choice_value => $choice_label) : ?>
+                            <option value="<?php echo esc_attr($choice_value); ?>" <?php selected($pref_value, $choice_value); ?>>
+                                <?php echo esc_html($choice_label); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </p>
+            <?php endforeach; ?>
+        </td>
+    </tr>
 </table>

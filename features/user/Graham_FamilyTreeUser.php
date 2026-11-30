@@ -75,6 +75,12 @@ class Graham_FamilyTreeUser {
                 'show_on_tree'     => true,
                 'show_on_timeline' => true,
             ),
+            // all: every person. immediate: parents, siblings, children. none: own birthday and anniversary only.
+            'notifications' => array(
+                'birthdays'     => 'immediate',
+                'anniversaries' => 'immediate',
+                'remembrances'  => 'immediate',
+            ),
         );
     }
 
@@ -86,6 +92,17 @@ class Graham_FamilyTreeUser {
      */
     public static function merge_defaults(array $stored) {
         $defaults = self::defaults();
+
+        // Drop unknown email preference values back to the default.
+        $stored_notes = isset($stored['notifications']) && is_array($stored['notifications']) ? $stored['notifications'] : array();
+        $notifications = array();
+        foreach ($defaults['notifications'] as $kind => $default) {
+            $value = isset($stored_notes[$kind]) ? (string) $stored_notes[$kind] : (string) $default;
+            if (!in_array($value, array('all', 'immediate', 'none'), true)) {
+                $value = (string) $default;
+            }
+            $notifications[$kind] = $value;
+        }
 
         return array(
             'personal' => array_merge(
@@ -113,6 +130,7 @@ class Graham_FamilyTreeUser {
                 $defaults['permissions'],
                 isset($stored['permissions']) && is_array($stored['permissions']) ? $stored['permissions'] : array()
             ),
+            'notifications' => $notifications,
         );
     }
 
@@ -326,6 +344,55 @@ class Graham_FamilyTreeUser {
      */
     public function get_visibility() {
         return (string) $this->profile['permissions']['visibility'];
+    }
+
+    /**
+     * Email preference for birthdays, anniversaries, or remembrances.
+     *
+     * @param string $kind birthdays|anniversaries|remembrances.
+     * @return string all|immediate|none
+     */
+    public function get_email_preference($kind) {
+        $prefs = isset($this->profile['notifications']) && is_array($this->profile['notifications'])
+            ? $this->profile['notifications']
+            : array();
+        $value = isset($prefs[$kind]) ? (string) $prefs[$kind] : 'immediate';
+        if (!in_array($value, array('all', 'immediate', 'none'), true)) {
+            return 'immediate';
+        }
+        return $value;
+    }
+
+    /**
+     * Whether another person is a parent, sibling, or child of this person.
+     *
+     * Siblings are anyone who shares a parent. Spouses are not immediate family.
+     *
+     * @param Graham_FamilyTreeUser $other Other person.
+     * @return bool
+     */
+    public function is_immediate_family(Graham_FamilyTreeUser $other) {
+        $other_id = $other->get_id();
+        $my_id = $this->get_id();
+        if ($other_id < 1 || $other_id === $my_id) {
+            return false;
+        }
+
+        // Parent or child, checked in both directions in case only one profile was saved.
+        if (in_array($other_id, $this->get_parent_ids(), true) || in_array($other_id, $this->get_child_ids(), true)) {
+            return true;
+        }
+        if (in_array($my_id, $other->get_parent_ids(), true) || in_array($my_id, $other->get_child_ids(), true)) {
+            return true;
+        }
+
+        // A shared parent makes the other person a sibling.
+        foreach ($other->get_parent_ids() as $parent_id) {
+            if (in_array($parent_id, $this->get_parent_ids(), true)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

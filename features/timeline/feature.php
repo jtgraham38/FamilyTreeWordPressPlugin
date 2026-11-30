@@ -109,7 +109,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
         }
 
         $events = $this->build_events($person);
-        $chart_events = $this->events_for_chart($events);
+        $chart_events = $this->events_for_chart($events, $person);
         $timeline_id = wp_unique_id('gra-tree-timeline-');
 
         wp_enqueue_style($this->prefixed('timeline'));
@@ -278,11 +278,13 @@ class FamilyTree_TimelineFeature extends PluginFeature {
      *
      * Titles only (no excerpts). Per calendar year: always keep birth/death/marriage,
      * then fill remaining slots up to 5, then a "+ N more" overflow label.
+     * That overflow label links to the person's author archive for the same year.
      *
-     * @param array[] $events Events from build_events().
+     * @param array[]               $events Events from build_events().
+     * @param Graham_FamilyTreeUser $person Timeline subject, used for the year archive link.
      * @return array[]
      */
-    private function events_for_chart(array $events) {
+    private function events_for_chart(array $events, Graham_FamilyTreeUser $person) {
         $max_per_year = 5;
 
         // Bucket events by calendar year for label capping.
@@ -335,6 +337,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             }
 
             // Overflow marker for truncated non-life events in this year.
+            // Link it to this person's posts from that calendar year.
             if ($hidden_count > 0) {
                 $chart_events[] = array(
                     'timestamp' => $year . '-12-31',
@@ -342,6 +345,11 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                         /* translators: %d: number of hidden events */
                         __('+ %d more', 'graham-family-tree'),
                         $hidden_count
+                    ),
+                    'url'       => add_query_arg(
+                        'year',
+                        (int) $year,
+                        get_author_posts_url($person->get_id())
                     ),
                 );
             }

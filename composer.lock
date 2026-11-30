@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "82f109a2ff665ee955399692c46a8dc7",
+    "content-hash": "934a37029c618b91f348746d577a4664",
     "packages": [
         {
             "name": "jtgraham38/jgwordpresskit",
@@ -15,10 +15,10 @@
                 "reference": "fc3b272b91d32437dd03cb7fa0db7b5fc2d15fc2"
             },
             "dist": {
-                "type": "tar",
-                "url": "http://php.jacob-t-graham.com/dist/jtgraham38/jgwordpresskit/jtgraham38-jgwordpresskit-fc3b272b91d32437dd03cb7fa0db7b5fc2d15fc2-zip-cbdb0e.tar",
+                "type": "zip",
+                "url": "https://php.jacob-t-graham.com/dist/jtgraham38/jgwordpresskit/jtgraham38-jgwordpresskit-fc3b272b91d32437dd03cb7fa0db7b5fc2d15fc2-zip-cbdb0e.zip",
                 "reference": "fc3b272b91d32437dd03cb7fa0db7b5fc2d15fc2",
-                "shasum": "b9db5c2ce263231ef88868b4317d7d42f86ce0d9"
+                "shasum": "9c787c9ea500391767249ae80453fd5122636917"
             },
             "require": {
                 "php": ">=7.3"
@@ -45,10 +45,10 @@
     "packages-dev": [],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": [],
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
-    "platform": [],
-    "platform-dev": [],
-    "plugin-api-version": "2.2.0"
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.9.0"
 }

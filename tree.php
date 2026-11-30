@@ -26,9 +26,12 @@ use jtgraham38\jgwordpresskit\Plugin;
 // Load feature classes.
 require_once plugin_dir_path(__FILE__) . 'features/settings/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/user/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/authors_cpt/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/profile/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/timeline/feature.php';
 require_once plugin_dir_path(__FILE__) . 'features/tree/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/notifications/feature.php';
+require_once plugin_dir_path(__FILE__) . 'features/writing/feature.php';
 
 // Shared plugin config (read via $this->config() in features).
 $gra_tree_config = array(
@@ -49,9 +52,12 @@ $plugin = new Plugin(
 // Register features.
 $plugin->register_feature('settings', new FamilyTree_SettingsFeature());
 $plugin->register_feature('user', new FamilyTree_UserFeature());
+$plugin->register_feature('authors_cpt', new FamilyTree_AuthorsCptFeature());
 $plugin->register_feature('profile', new FamilyTree_ProfileFeature());
 $plugin->register_feature('timeline', new FamilyTree_TimelineFeature());
 $plugin->register_feature('tree', new FamilyTree_TreeFeature());
+$plugin->register_feature('notifications', new FamilyTree_NotificationsFeature());
+$plugin->register_feature('writing', new FamilyTree_WritingFeature());
 
 // Wire hooks for all features.
 $plugin->init();
