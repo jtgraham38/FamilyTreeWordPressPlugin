@@ -121,7 +121,8 @@ class FamilyTree_TimelineFeature extends PluginFeature {
     }
 
     /**
-     * Build sorted timeline events from profile dates and author posts.
+     * Build timeline events from profile dates and author posts.
+     * The person's birth is the earliest event and their death is the latest.
      *
      * @param Graham_FamilyTreeUser $person Family member.
      * @return array[]
@@ -132,6 +133,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
         // Person's own birth/death → link to their author archive.
         $person_url = get_author_posts_url($person->get_id());
 
+        // Own birth sorts ahead of anything else on the same day.
         $birth = $person->get_birth_date();
         if ($birth !== '') {
             $events[] = array(
@@ -140,9 +142,11 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                 'body'  => $person->get_birth_place(),
                 'type'  => 'birth',
                 'url'   => $person_url,
+                'sort'  => -1,
             );
         }
 
+        // Own death sorts after anything else on the same day.
         $death = $person->get_death_date();
         if ($death !== '') {
             $events[] = array(
@@ -151,6 +155,7 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                 'body'  => '',
                 'type'  => 'death',
                 'url'   => $person_url,
+                'sort'  => 1,
             );
         }
 
@@ -188,25 +193,11 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             }
         }
 
-        // Parents' birth and death dates as life events (link to that parent).
+        // Parents' deaths only. A parent's birth is before this person's life.
         foreach ($person->get_parents() as $parent) {
             $parent_url = get_author_posts_url($parent->get_id());
-            $parent_birth = $parent->get_birth_date();
             $parent_death = $parent->get_death_date();
 
-            if ($parent_birth !== '') {
-                $events[] = array(
-                    'date'  => $parent_birth,
-                    'title' => sprintf(
-                        /* translators: %s: parent display name */
-                        __('Birth of parent %s', 'graham-family-tree'),
-                        $parent->get_display_name()
-                    ),
-                    'body'  => $parent->get_birth_place(),
-                    'type'  => 'birth',
-                    'url'   => $parent_url,
-                );
-            }
             if ($parent_death !== '') {
                 $events[] = array(
                     'date'  => $parent_death,
@@ -266,8 +257,29 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             );
         }
 
+        // Nothing before this person's birth, and nothing after their death.
+        $bounded = array();
+        foreach ($events as $event) {
+            $date = isset($event['date']) ? (string) $event['date'] : '';
+            if ($birth !== '' && $date !== '' && strcmp($date, $birth) < 0) {
+                continue;
+            }
+            if ($death !== '' && $date !== '' && strcmp($date, $death) > 0) {
+                continue;
+            }
+            $bounded[] = $event;
+        }
+        $events = $bounded;
+
+        // Birth first, then chronological order, then death.
         usort($events, function ($a, $b) {
-            return strcmp($a['date'], $b['date']);
+            $by_date = strcmp($a['date'], $b['date']);
+            if ($by_date !== 0) {
+                return $by_date;
+            }
+            $a_sort = isset($a['sort']) ? (int) $a['sort'] : 0;
+            $b_sort = isset($b['sort']) ? (int) $b['sort'] : 0;
+            return $a_sort <=> $b_sort;
         });
 
         return $events;
@@ -321,26 +333,29 @@ class FamilyTree_TimelineFeature extends PluginFeature {
             $hidden_count = count($other) - count($shown_other);
 
             $selected = array_merge($life, $shown_other);
+            // Same-day order: own birth first, own death last.
             usort($selected, function ($a, $b) {
-                return strcmp($a['date'], $b['date']);
+                $by_date = strcmp($a['date'], $b['date']);
+                if ($by_date !== 0) {
+                    return $by_date;
+                }
+                $a_sort = isset($a['sort']) ? (int) $a['sort'] : 0;
+                $b_sort = isset($b['sort']) ? (int) $b['sort'] : 0;
+                return $a_sort <=> $b_sort;
             });
 
-            foreach ($selected as $event) {
-                $row = array(
-                    'timestamp' => (string) $event['date'],
-                    'text'      => isset($event['title']) ? (string) $event['title'] : '',
-                );
-                if (!empty($event['url'])) {
-                    $row['url'] = (string) $event['url'];
-                }
-                $chart_events[] = $row;
-            }
-
-            // Overflow marker for truncated non-life events in this year.
-            // Link it to this person's posts from that calendar year.
+            // Overflow label for this year. On a death year it shares the death date so it stays before "Died".
+            $overflow_row = null;
             if ($hidden_count > 0) {
-                $chart_events[] = array(
-                    'timestamp' => $year . '-12-31',
+                $overflow_timestamp = $year . '-12-31';
+                foreach ($selected as $event) {
+                    if (isset($event['sort']) && (int) $event['sort'] === 1) {
+                        $overflow_timestamp = (string) $event['date'];
+                        break;
+                    }
+                }
+                $overflow_row = array(
+                    'timestamp' => $overflow_timestamp,
                     'text'      => sprintf(
                         /* translators: %d: number of hidden events */
                         __('+ %d more', 'graham-family-tree'),
@@ -352,6 +367,30 @@ class FamilyTree_TimelineFeature extends PluginFeature {
                         get_author_posts_url($person->get_id())
                     ),
                 );
+            }
+
+            foreach ($selected as $event) {
+                $is_own_death = isset($event['sort']) && (int) $event['sort'] === 1;
+
+                // Place the overflow label immediately before this person's death.
+                if ($overflow_row && $is_own_death && $overflow_row['timestamp'] === (string) $event['date']) {
+                    $chart_events[] = $overflow_row;
+                    $overflow_row = null;
+                }
+
+                $row = array(
+                    'timestamp' => (string) $event['date'],
+                    'text'      => isset($event['title']) ? (string) $event['title'] : '',
+                );
+                if (!empty($event['url'])) {
+                    $row['url'] = (string) $event['url'];
+                }
+                $chart_events[] = $row;
+            }
+
+            // Years without this person's death keep the overflow at the end of the year.
+            if ($overflow_row) {
+                $chart_events[] = $overflow_row;
             }
         }
 
